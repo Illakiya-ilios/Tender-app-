@@ -1,0 +1,26 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated output
+tender_app/output/
+output/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Caches / data
+.hypothesis/
+.pytest_cache/
+*.zip
+*.rar
+
+# Runtime data (bidder uploads / audit logs)
+tender_app/eval_runs/
+tender_app/uploads/

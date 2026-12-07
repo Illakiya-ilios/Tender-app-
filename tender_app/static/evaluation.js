@@ -39,6 +39,50 @@ async function fetchJSON(url, opts) {
   return data;
 }
 
+// ---------------------------------------------------------------------------
+// Tender selector dropdown
+// ---------------------------------------------------------------------------
+const tenderSelect = document.getElementById("tender-select");
+const tenderHint   = document.getElementById("tender-select-hint");
+
+async function loadTenders() {
+  try {
+    const data = await fetchJSON("/api/tenders");
+    const tenders = data.tenders || [];
+    if (tenders.length === 0) {
+      tenderHint.textContent = "No tenders generated yet. Create one in Tender Builder first.";
+      return;
+    }
+    tenders.forEach(t => {
+      const opt = document.createElement("option");
+      opt.value = t.ref || t.name_of_work || "";
+      opt.textContent = `${t.name_of_work || "Untitled"}${t.ref ? "  ·  " + t.ref : ""}`;
+      tenderSelect.appendChild(opt);
+    });
+    tenderHint.textContent = "Select the tender these bids are being evaluated against.";
+  } catch (e) {
+    tenderHint.textContent = "Could not load tenders.";
+  }
+}
+
+tenderSelect.addEventListener("change", async () => {
+  const val = tenderSelect.value;
+  tenderHint.textContent = val
+    ? `Evaluating bids for: ${tenderSelect.options[tenderSelect.selectedIndex].textContent}`
+    : "Select the tender these bids are being evaluated against.";
+  try {
+    await fetchJSON("/api/eval/select-tender", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tender_ref: val }),
+    });
+  } catch (e) {
+    // non-fatal
+  }
+});
+
+loadTenders();
+
 async function postJSON(url, body) {
   return fetchJSON(url, {
     method: "POST",

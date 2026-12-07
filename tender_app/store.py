@@ -55,7 +55,8 @@ def init_db() -> None:
                 pdf_filename        TEXT,
                 pdf_url             TEXT,
                 boq_filename        TEXT,
-                boq_url             TEXT
+                boq_url             TEXT,
+                brief_json          TEXT
             )
             """
         )
@@ -85,12 +86,18 @@ def save_tender(record: dict) -> int:
     or empty keys are stored as empty strings, never rejected.
     """
     with _connect() as conn:
+        # Add brief_json column if the DB was created before this migration.
+        try:
+            conn.execute("ALTER TABLE tenders ADD COLUMN brief_json TEXT")
+        except Exception:
+            pass
         cur = conn.execute(
             """
             INSERT INTO tenders (
                 name_of_work, tender_reference_no, inviting_authority, emd_amount,
-                completeness, generated_at, pdf_filename, pdf_url, boq_filename, boq_url
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                completeness, generated_at, pdf_filename, pdf_url, boq_filename, boq_url,
+                brief_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 record.get("name_of_work", ""),
@@ -103,9 +110,36 @@ def save_tender(record: dict) -> int:
                 record.get("pdf_url", ""),
                 record.get("boq_filename", ""),
                 record.get("boq_url", ""),
+                record.get("brief_json", ""),
             ),
         )
         return int(cur.lastrowid)
+
+
+def get_tender_brief(tender_reference_no: str) -> dict | None:
+    """Return the brief_json for the most recently saved tender with this reference.
+
+    Returns the parsed dict, or None if not found / no brief_json stored.
+    """
+    import json
+    with _connect() as conn:
+        row = conn.execute(
+            """
+            SELECT brief_json FROM tenders
+            WHERE tender_reference_no = ?
+            ORDER BY id DESC LIMIT 1
+            """,
+            (tender_reference_no,),
+        ).fetchone()
+    if row is None:
+        return None
+    raw = row["brief_json"] or ""
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except Exception:
+        return None
 
 
 def upsert_evaluation_scored(run) -> None:

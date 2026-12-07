@@ -355,8 +355,7 @@ button.secondary:hover { background: #d7e0f0; }
   min-height: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;          /* bound the column so inner areas can scroll */
-  overflow: hidden;
+  overflow-y: auto;        /* the content column scrolls; sidebar stays fixed */
 }
 
 /* The tender page layout fills the remaining height below the topbar and
@@ -385,7 +384,19 @@ button.secondary:hover { background: #d7e0f0; }
   .app-content .layout { height: auto; }
 }
 
-/* Dashboard tables */
+/* Tender selector on evaluation page */
+.tender-select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #cfd6e2;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  color: #1b2430;
+  background: #fff;
+  cursor: pointer;
+}
+.tender-select:focus { outline: 2px solid #e07b00; border-color: #e07b00; }
 main.dashboard { padding: 16px 24px; }
 .dashboard .tiles { margin-bottom: 16px; }
 .dashboard .card { margin-bottom: 16px; }

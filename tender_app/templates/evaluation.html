@@ -18,17 +18,8 @@
 
       <ul class="nav-list">
         <li><a href="/dashboard">Dashboard</a></li>
-        <li><a href="/">Tenders</a></li>
         <li><a href="/">Create Tender</a></li>
         <li><a href="/evaluation" class="active">Validate Tender</a></li>
-        <li><a href="/evaluation" class="active">Compare Proposals</a></li>
-      </ul>
-
-      <div class="nav-group-label">BidSight AI</div>
-      <ul class="nav-list">
-        <li><a href="/">Requirement Agent</a></li>
-        <li><a href="/">Research &amp; Drafting</a></li>
-        <li><a href="/evaluation" class="active">Evaluation Agent</a></li>
       </ul>
 
       <div class="sidebar-foot">
@@ -64,6 +55,16 @@
   <section class="eval-panel active" id="panel-doccheck">
     <div class="eval-grid">
       <div class="eval-main">
+        <div class="card">
+          <h2>Select tender</h2>
+          <select id="tender-select" class="tender-select">
+            <option value="">— choose a tender —</option>
+          </select>
+          <p id="tender-select-hint" class="muted" style="margin:6px 0 0;">
+            Select the tender these bids are being evaluated against.
+          </p>
+        </div>
+
         <div class="card">
           <h2>Register bidders</h2>
           <form id="bid-upload-form" class="upload-row">

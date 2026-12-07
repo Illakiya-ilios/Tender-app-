@@ -60,8 +60,9 @@ STATE: dict = {
     "proposal": [],
     "eval_run": None,
     "eval_uploads": {},
-    "run_id": None,
     "checks_run": 0,
+    "eval_tender_ref": "",   # reference of the tender selected for the current evaluation
+    "run_id": None,
 }
 
 try:
@@ -305,6 +306,7 @@ def api_generate(payload: GenerateIn) -> JSONResponse:
                 "pdf_url": result.get("pdf_url", ""),
                 "boq_filename": boq_name if "boq_url" in result else "",
                 "boq_url": result.get("boq_url", ""),
+                "brief_json": brief.model_dump_json(),
             })
         except Exception as exc:  # noqa: BLE001
             logging.getLogger(__name__).warning("save_tender failed: %s", exc)
@@ -474,6 +476,30 @@ class SelectIn(BaseModel):
     justification: str = ""
 
 
+@app.get("/api/tenders")
+def api_tenders() -> JSONResponse:
+    """Return a list of generated tenders for the evaluation page dropdown."""
+    try:
+        tenders = store.list_tenders()
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("tenders list failed: %s", exc)
+        tenders = []
+    return JSONResponse({"tenders": tenders})
+
+
+@app.get("/api/tenders/{tender_ref:path}")
+def api_tender_detail(tender_ref: str) -> JSONResponse:
+    """Return the full TenderBrief JSON for a given tender reference number."""
+    try:
+        brief_dict = store.get_tender_brief(tender_ref)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("get_tender_brief failed: %s", exc)
+        brief_dict = None
+    if brief_dict is None:
+        return JSONResponse({"error": "Tender not found."}, status_code=404)
+    return JSONResponse(brief_dict)
+
+
 @app.get("/evaluation", response_class=HTMLResponse)
 def evaluation_page() -> str:
     """Serve the Stage 3 three-screen page.
@@ -492,6 +518,18 @@ def evaluation_page() -> str:
         "<code>/api/eval/</code> are available.</p>"
         "</body></html>"
     )
+
+
+class SelectTenderIn(BaseModel):
+    tender_ref: str = ""
+
+
+@app.post("/api/eval/select-tender")
+def api_eval_select_tender(payload: SelectTenderIn) -> JSONResponse:
+    """Store the tender reference the officer selected for this evaluation."""
+    ref = (payload.tender_ref or "").strip()
+    STATE["eval_tender_ref"] = ref
+    return JSONResponse({"ok": True, "tender_ref": ref})
 
 
 @app.post("/api/eval/bids")
@@ -567,6 +605,10 @@ def api_eval_run() -> JSONResponse:
 
     Stores the resulting EvaluationRun in STATE["eval_run"] and returns the
     document-check matrix payload (Req 1-4).
+
+    Accepts an optional JSON body ``{"tender_ref": "..."}`` to load the brief
+    for a specific previously generated tender. Falls back to STATE["brief"]
+    (the current in-session brief) if not provided or not found.
     """
     uploads = STATE.get("eval_uploads") or {}
     if not uploads:
@@ -580,7 +622,20 @@ def api_eval_run() -> JSONResponse:
         for bid_id, info in uploads.items()
     ]
 
-    run = pipeline.run_evaluation(STATE["brief"], bid_inputs)
+    # Resolve the tender brief to evaluate against.
+    tender_ref = (STATE.get("eval_tender_ref") or "").strip()
+    brief = STATE["brief"]
+    if tender_ref:
+        try:
+            brief_dict = store.get_tender_brief(tender_ref)
+            if brief_dict:
+                brief = TenderBrief(**brief_dict)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "Could not load brief for ref %s: %s — falling back to session brief", tender_ref, exc
+            )
+
+    run = pipeline.run_evaluation(brief, bid_inputs)
     STATE["eval_run"] = run
     STATE["checks_run"] = STATE.get("checks_run", 0) + 1
 

@@ -355,7 +355,7 @@ def draft_sections(brief: TenderBrief, extra_notes: str = "") -> TenderBrief:
     ))
 
     texts = pmap(lambda j: _draft(j[1], j[2]), jobs)
-    for (name, _), text in zip(jobs, texts):
+    for (name, *_), text in zip(jobs, texts):
         setattr(brief, name, text)
     return brief
 

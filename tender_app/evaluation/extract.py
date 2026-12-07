@@ -1,4 +1,4 @@
-"""Stage 3 (2): PDF text extraction with a Gemini-vision OCR fallback.
+﻿"""Stage 3 (2): PDF text extraction with a Gemini-vision OCR fallback.
 
 Per page: try the ``pdfplumber`` text layer (Req 2.1). If a page yields no text
 or garbled/non-readable text (see :func:`looks_unreadable`), render it to a PNG
@@ -16,6 +16,7 @@ import pdfplumber
 import pypdfium2 as pdfium
 
 from tender_app import llm
+from tender_app.parallel import pmap
 from tender_app.evaluation.models import (
     ExtractedDocument,
     ExtractedPage,
@@ -100,50 +101,45 @@ def extract_document(pdf_path) -> ExtractedDocument:
         pdfium_doc = None
 
     try:
+        # Pass 1 (serial; pdfium/pdfplumber are not thread-safe): text layer + render
+        # PNGs for pages that need OCR.
+        slots: list = []  # (page_no, text_or_None, png_or_None)
         with pdfplumber.open(str(path)) as pdf:
             for i, pl_page in enumerate(pdf.pages):
-                page_no = i + 1
                 try:
                     raw_text = pl_page.extract_text() or ""
                 except Exception:
                     raw_text = ""
-
                 if not looks_unreadable(raw_text):
-                    pages.append(
-                        ExtractedPage(
-                            page=page_no,
-                            text=raw_text.strip(),
-                            source=ExtractionSource.TEXT,
-                        )
-                    )
+                    slots.append((i + 1, raw_text.strip(), None))
                     continue
-
-                # Text layer missing/garbled -> OCR fallback via vision model.
-                ocr_text = ""
+                png = None
                 if pdfium_doc is not None:
                     try:
                         png = _render_page_png(pdfium_doc, i)
-                        ocr_text = llm.generate_multimodal(_OCR_PROMPT, [png])
                     except Exception:
-                        ocr_text = ""
+                        png = None
+                slots.append((i + 1, None, png))
 
-                if not looks_unreadable(ocr_text):
-                    pages.append(
-                        ExtractedPage(
-                            page=page_no,
-                            text=ocr_text.strip(),
-                            source=ExtractionSource.OCR,
-                        )
-                    )
-                else:
-                    # Neither method produced readable text for this page.
-                    pages.append(
-                        ExtractedPage(
-                            page=page_no,
-                            text="",
-                            source=ExtractionSource.NONE,
-                        )
-                    )
+        # Pass 2 (parallel): OCR all pages that need it concurrently.
+        def _ocr(png):
+            if png is None:
+                return ""
+            try:
+                return llm.generate_multimodal(_OCR_PROMPT, [png])
+            except Exception:
+                return ""
+
+        ocr_results = iter(pmap(_ocr, [s[2] for s in slots if s[1] is None]))
+        for page_no, text, _png in slots:
+            if text is not None:
+                pages.append(ExtractedPage(page=page_no, text=text, source=ExtractionSource.TEXT))
+                continue
+            ocr_text = next(ocr_results)
+            if not looks_unreadable(ocr_text):
+                pages.append(ExtractedPage(page=page_no, text=ocr_text.strip(), source=ExtractionSource.OCR))
+            else:
+                pages.append(ExtractedPage(page=page_no, text="", source=ExtractionSource.NONE))
     finally:
         if pdfium_doc is not None:
             try:
@@ -178,3 +174,4 @@ def _rollup_source(pages: list[ExtractedPage]) -> ExtractionSource:
     if readable_sources == {ExtractionSource.OCR}:
         return ExtractionSource.OCR
     return ExtractionSource.BOTH
+

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 from . import llm
+from .parallel import pmap
 from .models import TenderBrief, ArchitectureItem
 
 EXTRACT_SYSTEM = (
@@ -304,45 +305,46 @@ def draft_sections(brief: TenderBrief, extra_notes: str = "") -> TenderBrief:
         f"Officer's description of the need: \"\"\"{scope_src or '(none provided)'}\"\"\"\n"
     )
 
-    brief.introduction = _draft(
+    jobs = []
+    jobs.append(('introduction', 
         context,
         "Write the 'Introduction and Preamble' section (2-3 paragraphs) introducing "
         "the inviting authority and the purpose of this tender, and inviting sealed "
         "competitive bids from eligible bidders.",
-    )
-    brief.scope_of_work = _draft(
+    ))
+    jobs.append(('scope_of_work', 
         context,
         "Write a detailed 'Scope of Work' section (250-400 words) describing the "
         "objectives, deliverables, responsibilities of the successful bidder, and "
         "expected outcomes, based ONLY on the use case and architecture above.",
-    )
-    brief.instructions_to_bidders = _draft(
+    ))
+    jobs.append(('instructions_to_bidders', 
         context,
         "Write a detailed numbered 'Instructions to Bidders' section covering bid "
         "preparation, the two-part (technical and price) bid structure, EMD "
         "submission, bid validity, mode of submission through the e-tender portal, "
         "last date and time, late bids, and clarification/pre-bid meeting process.",
-    )
-    brief.payment_terms = _draft(
+    ))
+    jobs.append(('payment_terms', 
         context,
         "Write a numbered 'Payment Terms' section covering invoicing, milestones or "
         "periodic billing appropriate to the architecture, applicable taxes/GST, TDS, "
         "and the condition that no advance payment is made.",
-    )
-    brief.delivery_timeline = _draft(
+    ))
+    jobs.append(('delivery_timeline', 
         context,
         "Write a numbered 'Delivery, Implementation and Commissioning Schedule' "
         "section describing provisioning/implementation timelines from the Work "
         "Order, acceptance testing, training/handover, and penalties for delay.",
-    )
-    brief.sla_terms = _draft(
+    ))
+    jobs.append(('sla_terms', 
         context,
         "Write a numbered 'Service Level Agreement (SLA) and Penalties' section "
         "covering availability/uptime expectations, support response times, "
         "escalation, and penalty deductions for breaches. Keep specific percentages "
         "generic unless provided.",
-    )
-    brief.terms_and_conditions = _draft(
+    ))
+    jobs.append(('terms_and_conditions', 
         context,
         "Write a comprehensive numbered 'General Terms and Conditions' section "
         "(at least 12 clauses) covering: eligibility to the extent stated, "
@@ -350,7 +352,11 @@ def draft_sections(brief: TenderBrief, extra_notes: str = "") -> TenderBrief:
         "limitation of liability, termination (for default, insolvency, "
         "convenience), effects of termination, assignment, dispute resolution and "
         "jurisdiction, and the authority's right to reject bids.",
-    )
+    ))
+
+    texts = pmap(lambda j: _draft(j[1], j[2]), jobs)
+    for (name, _), text in zip(jobs, texts):
+        setattr(brief, name, text)
     return brief
 
 
@@ -383,5 +389,7 @@ def _parse_json(raw: str) -> dict | None:
         return json.loads(raw.strip())
     except (ValueError, json.JSONDecodeError):
         return None
+
+
 
 

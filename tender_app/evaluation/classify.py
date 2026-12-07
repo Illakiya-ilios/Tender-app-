@@ -212,7 +212,9 @@ def classify_bid(
     (Req 3.6). Classification never raises: on any LLM/JSON failure the affected
     document degrades to a single whole-document ``Unclassified`` sub-document.
     """
+    from ..parallel import pmap
+
     result: list[SubDocument] = []
-    for doc in docs:
-        result.extend(_segment_document(doc, types))
+    for subs in pmap(lambda d: _segment_document(d, types), docs):
+        result.extend(subs)
     return result

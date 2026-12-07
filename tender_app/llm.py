@@ -1,4 +1,4 @@
-"""Thin wrapper around the Google GenAI (Gemini) SDK."""
+﻿"""Thin wrapper around the Google GenAI (Gemini) SDK."""
 from __future__ import annotations
 
 from google import genai
@@ -7,6 +7,10 @@ from google.genai import types
 from . import config
 
 _client: genai.Client | None = None
+
+# gemini-2.5-flash 'thinks' by default, which is slow. Disabling it makes calls
+# several times faster and is fine for drafting/extraction/OCR.
+_NO_THINKING = types.ThinkingConfig(thinking_budget=0)
 
 
 def client() -> genai.Client:
@@ -21,6 +25,7 @@ def generate(prompt: str, system: str | None = None, temperature: float = 0.4) -
     cfg = types.GenerateContentConfig(
         temperature=temperature,
         system_instruction=system,
+        thinking_config=_NO_THINKING,
     )
     resp = client().models.generate_content(
         model=config.LLM_MODEL,
@@ -47,6 +52,7 @@ def generate_multimodal(
     cfg = types.GenerateContentConfig(
         temperature=temperature,
         system_instruction=system,
+        thinking_config=_NO_THINKING,
     )
     contents: list = [prompt]
     for img in images:
@@ -57,3 +63,4 @@ def generate_multimodal(
         config=cfg,
     )
     return (resp.text or "").strip()
+

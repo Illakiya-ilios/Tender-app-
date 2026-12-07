@@ -200,7 +200,9 @@ def assess_capacity(
     is ``True`` only when all four items are met (Req 6.3); each unmet item
     carries a reason (Req 6.4). Never raises.
     """
-    items = [_assess_item(name, tender, sub_docs) for name in _CAPACITY_ITEMS]
+    from ..parallel import pmap
+
+    items = pmap(lambda name: _assess_item(name, tender, sub_docs), _CAPACITY_ITEMS)
     qualified = all(item.met for item in items)
     return CapacityResult(
         bid_id=bid_id,

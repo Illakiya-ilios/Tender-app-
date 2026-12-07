@@ -225,4 +225,6 @@ def assess_coverage(
     requirement set exactly — never missing, never duplicated — independent of
     the LLM's output. Never raises.
     """
-    return [_assess_item(item, sub_docs) for item in items]
+    from ..parallel import pmap
+
+    return pmap(lambda item: _assess_item(item, sub_docs), items)
